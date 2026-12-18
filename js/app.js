@@ -238,7 +238,7 @@
     if (!arr.length) return html + '<p class="empty">Sin registros</p>';
     return html + arr.map(function (s) {
       var c = calc(s);
-      return '<div class="rr"><span>' + s.date + ' ' + s.start + '-' + s.end +
+      return '<div class="rr' + (s.cobro ? ' reg' : '') + '"><span>' + s.date + ' ' + s.start + '-' + s.end +
         (s.notes ? '<br><small>' + esc(s.notes) + '</small>' : '') + '</span>' +
         '<span>' + c.h.toFixed(2) + ' h<br><b class="lime">' + money(c.pay) + '</b></span>' +
         '<button class="x" data-a="del" data-id="' + s.id + '" aria-label="Eliminar">' + ic('x') + '</button></div>';
@@ -252,6 +252,7 @@
     $('rep-por').innerHTML = block(ic('clock') + 'Por Cobrar', list.filter(function (s) { return !s.paid; }));
     $('rep-pag').innerHTML = block(ic('check') + 'Pagados (Cobrados)', list.filter(function (s) { return s.paid; }));
     drawChart(list);
+    renderCobros();
   }
   function drawChart(list) {
     if (!window.Chart) return;
@@ -321,7 +322,7 @@
   /* ---------- Modales ---------- */
   function openM(id) { $(id).classList.add('open'); }
   function closeM() { document.querySelectorAll('.modal').forEach(function (m) { m.classList.remove('open'); }); }
-  function ask(msg, fn, ok) { $('b-msg').textContent = msg; $('b-ok').textContent = ok || 'Eliminar'; onYes = fn; openM('m-borrar'); }
+  function ask(msg, fn, ok, suave) { $('b-msg').textContent = msg; $('b-ok').textContent = ok || 'Eliminar'; $('b-ok').classList.toggle('danger', !suave); onYes = fn; openM('m-borrar'); }
 
   /* ---------- Ruedas de hora y calendario propios ---------- */
   var MESES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
@@ -420,7 +421,7 @@
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   }
   function exportar() {
-    var json = JSON.stringify({ app: 'Calwortime', version: 1, perfil: P, turnos: S }, null, 2);
+    var json = JSON.stringify({ app: 'Calwortime', version: 1, perfil: P, turnos: S, cobros: cobros }, null, 2);
     var name = 'calwortime-respaldo-' + today() + '.json';
     closeM();
     if (window.NativeSaveJSON) {
@@ -437,8 +438,14 @@
         if (!d || typeof d.perfil !== 'object' || !Array.isArray(d.turnos)) throw new Error('formato');
         var ok = d.turnos.filter(function (s) { return s && s.date && s.start && s.end; }).map(function (s, i) {
           return { id: s.id || (Date.now().toString(36) + i), date: s.date, start: s.start, end: s.end,
-            pause: +s.pause || 0, fest: s.fest || 'none', notes: s.notes || '', paid: !!s.paid };
+            pause: +s.pause || 0, fest: s.fest || 'none', notes: s.notes || '', paid: !!s.paid, cobro: s.cobro || null };
         });
+        var cb = Array.isArray(d.cobros) ? d.cobros.filter(function (c) { return c && c.id && c.ts && Array.isArray(c.turnos); }) : [];
+        var idsCb = {};
+        cb.forEach(function (c) { idsCb[c.id] = true; });
+        ok.forEach(function (s) { if (s.cobro && !idsCb[s.cobro]) s.cobro = null; });
+        cobros = cb; save(KC, cobros);
+        try { localStorage.removeItem(KU); } catch (e) {}   // un respaldo nuevo invalida el "Deshacer" anterior
         P = Object.assign({ nombre: '', moneda: 'Q', tarifa: 0, festivo: 100 }, d.perfil);
         S = ok;
         save(K.p, P); save(K.s, S);
@@ -474,13 +481,16 @@
       var id = b.dataset.id, a = b.dataset.a;
       if (a === 'pay') {
         var s = S.find(function (x) { return x.id === id; });
-        if (s) { s.paid = !s.paid; save(K.s, S); cambioId = id; refresh(); cambioId = null; vibrar(s.paid ? 'exito' : 'suave'); }
+        if (s && s.cobro) { toast('Este turno ya está en un cobro guardado. Elimina ese cobro para cambiarlo.', 3800); vibrar('aviso'); }
+        else if (s) { s.paid = !s.paid; save(K.s, S); cambioId = id; refresh(); cambioId = null; vibrar(s.paid ? 'exito' : 'suave'); }
       } else if (a === 'del') {
         ask('¿Eliminar esta jornada?', function () {
           S = S.filter(function (x) { return x.id !== id; });
           save(K.s, S); refresh(); toast('Jornada eliminada');
         });
       } else if (a === 'edit') startEdit(id);
+      else if (a === 'cb-abrir') { var it = b.closest('.cb-item'); if (it) it.classList.toggle('abierto'); }
+      else if (a === 'cb-borrar') borrarCobro(id);
       return;
     }
     var g = e.target.closest('[data-go]'); if (g) return go(g.dataset.go);
@@ -541,6 +551,7 @@
     if (editId) {
       var old = S.find(function (x) { return x.id === editId; });
       s.paid = old ? old.paid : false;
+      if (old && old.cobro) s.cobro = old.cobro;
       S = S.map(function (x) { return x.id === editId ? s : x; });
     } else S.push(s);
     save(K.s, S);
@@ -788,7 +799,7 @@
   $('bq-cerrar').addEventListener('click', function () { cerrarBloqueo(false); });
   $('bq-olvide').addEventListener('click', function () {
     ask('Esto borra todos tus turnos, tu perfil y el PIN. ¿Continuar?', function () {
-      ['calwortime_perfil', 'calwortime_turnos', 'calwortime_activo', 'calwortime_pin', 'calwortime_bio', 'calwortime_bq', 'calwortime_pista', 'calwortime_vibrar'].forEach(function (k) {
+      ['calwortime_perfil', 'calwortime_turnos', 'calwortime_activo', 'calwortime_pin', 'calwortime_bio', 'calwortime_bq', 'calwortime_pista', 'calwortime_vibrar', 'calwortime_cobros', 'calwortime_undo'].forEach(function (k) {
         try { localStorage.removeItem(k); } catch (e) {}
       });
       location.reload();
@@ -829,6 +840,126 @@
     if (pinData && ocultoDesde && Date.now() - ocultoDesde > 30000 && $('bloqueo').hidden) abrirBloqueo('abrir', null);
     ocultoDesde = 0;
   });
+
+  /* ---------- Registro de cobros ---------- */
+  var KC = 'calwortime_cobros', KU = 'calwortime_undo';
+  var cobros = load(KC, []);
+  if (!Array.isArray(cobros)) cobros = [];
+  var ultimoCobro = null;
+  function fechaHora(ts) {
+    var d = new Date(ts);
+    return d.getDate() + ' ' + MES3[d.getMonth()] + ' ' + d.getFullYear() + ' · ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function sumar(arr) {
+    var m = 0, h = 0;
+    arr.forEach(function (s) { var c = calc(s); m += c.pay; h += c.h; });
+    return { m: m, h: h, n: arr.length };
+  }
+  function enTurnos(n) { return n + (n === 1 ? ' turno' : ' turnos'); }
+  function pagadosSinRegistrar() { return S.filter(function (s) { return s.paid && !s.cobro; }); }
+  function porCobrar() { return S.filter(function (s) { return !s.paid; }); }
+  function pagadosTodos() { return S.filter(function (s) { return s.paid; }); }
+  function detalle(arr) {
+    return arr.slice().sort(function (a, b) { return (a.date + a.start).localeCompare(b.date + b.start); }).map(function (s) {
+      var c = calc(s);
+      return { d: s.date, i: s.start, f: s.end, n: s.notes || '', m: +c.pay.toFixed(2), h: +c.h.toFixed(2) };
+    });
+  }
+  function nuevoCobro(arr, tipo) {
+    var t = sumar(arr), id = 'c' + Date.now().toString(36);
+    cobros.push({ id: id, ts: Date.now(), tipo: tipo, total: +t.m.toFixed(2), h: +t.h.toFixed(2), n: arr.length, mon: P.moneda, turnos: detalle(arr) });
+    return id;
+  }
+  function cobroHtml(c) {
+    var det = (c.turnos || []).map(function (t) {
+      return '<div class="cb-l"><span>' + esc(t.d) + ' · ' + esc(t.i) + ' - ' + esc(t.f) + (t.n ? ' · ' + esc(t.n) : '') + '</span><span>' + esc(c.mon) + ' ' + (+t.m).toFixed(2) + '</span></div>';
+    }).join('');
+    return '<div class="cb-item' + (c.id === ultimoCobro ? ' nuevo' : '') + '">' +
+      '<div class="cb-top" data-a="cb-abrir" data-id="' + esc(c.id) + '"><div><b>' + fechaHora(c.ts) +
+      (c.tipo === 'completo' ? '<span class="cb-tag">Completo</span>' : '') + '</b><small>' + enTurnos(c.n) + ' · ' + (+c.h).toFixed(2) + ' h</small></div>' +
+      '<div class="cb-monto">' + esc(c.mon) + ' ' + (+c.total).toFixed(2) + '</div></div>' +
+      '<div class="cb-det">' + det + '<button type="button" class="link" data-a="cb-borrar" data-id="' + esc(c.id) + '">Eliminar este registro</button></div></div>';
+  }
+  function renderCobros() {
+    var a = sumar(pagadosSinRegistrar()), b = sumar(porCobrar()), q = sumar(pagadosTodos());
+    $('cb-t1').textContent = a.n ? enTurnos(a.n) + (a.n === 1 ? ' pagado' : ' pagados') + ' sin registrar' : 'Sin turnos pagados por registrar';
+    $('cb-m1').textContent = money(a.m);
+    $('cb-t2').textContent = b.n ? enTurnos(b.n) + ' por cobrar (no se tocan)' : 'Sin turnos por cobrar';
+    $('cb-m2').textContent = money(b.m);
+    $('cb-t3').textContent = q.n ? 'Cobrar completo quita ' + enTurnos(q.n) + (q.n === 1 ? ' pagado' : ' pagados') : 'Cobrar completo: sin turnos pagados';
+    $('cb-m3').textContent = money(q.m);
+    $('btn-cobro').disabled = !a.n;
+    $('btn-cobro-todo').disabled = !q.n;
+    var l = cobros.slice().sort(function (x, y) { return y.ts - x.ts; });
+    $('lista-cobros').innerHTML = l.length ? l.map(cobroHtml).join('') : '<p class="empty">Aún no has guardado cobros. Marca turnos como pagados y toca "Guardar cobro", o usa "Cobrar completo".</p>';
+    var u = load(KU, null);
+    $('btn-deshacer').hidden = !(u && Array.isArray(u.turnos) && (!u.cobro || cobros.some(function (c) { return c.id === u.cobro; })));
+  }
+  function terminarCobro(id, msg) {
+    ultimoCobro = id; renderCobros(); refresh(); ultimoCobro = null;
+    vibrar('exito'); toast(msg, 3200);
+  }
+  function guardarCobro() {
+    var a = sumar(pagadosSinRegistrar());
+    if (!a.n) return;
+    ask('Se guardará un cobro de ' + money(a.m) + ' (' + enTurnos(a.n) + ', ' + a.h.toFixed(2) + ' h) con la fecha y la hora de ahora. Los turnos seguirán en la lista. ¿Continuar?', function () {
+      var p = pagadosSinRegistrar();
+      if (!p.length) return;
+      var id = nuevoCobro(p, 'parcial'), t = sumar(p);
+      p.forEach(function (s) { s.cobro = id; });
+      save(KC, cobros); save(K.s, S);
+      terminarCobro(id, 'Cobro guardado: ' + money(t.m));
+    }, 'Guardar cobro', true);
+  }
+  function cobrarCompleto() {
+    var quitar = pagadosTodos(), nuevos = pagadosSinRegistrar();
+    if (!quitar.length) return;
+    var tn = sumar(nuevos), previos = quitar.length - nuevos.length;
+    ask((nuevos.length
+        ? 'Se guardará un cobro de ' + money(tn.m) + ' (' + enTurnos(tn.n) + ', ' + tn.h.toFixed(2) + ' h) con la fecha y la hora de ahora'
+        : 'No hay cobros nuevos por registrar')
+      + ' y se quitarán de la lista ' + enTurnos(quitar.length) + (quitar.length === 1 ? ' pagado' : ' pagados')
+      + (previos ? ' (' + previos + ' ya estaba' + (previos === 1 ? '' : 'n') + ' en un cobro guardado)' : '')
+      + '. Los turnos por cobrar no se tocan. Podrás deshacerlo. ¿Continuar?', function () {
+      var q = pagadosTodos(), p = pagadosSinRegistrar();
+      if (!q.length) return;
+      var copia = JSON.parse(JSON.stringify(S)), id = null, t = sumar(p), ids = {};
+      if (p.length) id = nuevoCobro(p, 'completo');
+      q.forEach(function (x) { ids[x.id] = true; });
+      S = S.filter(function (x) { return !ids[x.id]; });
+      save(K.s, S); save(KC, cobros); save(KU, { cobro: id, turnos: copia });
+      terminarCobro(id, id ? 'Cobro completo guardado: ' + money(t.m) : 'Turnos pagados quitados de la lista');
+    }, 'Cobrar completo', true);
+  }
+  function deshacerCompleto() {
+    var u = load(KU, null);
+    if (!u || !Array.isArray(u.turnos)) return;
+    ask('Se restaurarán los turnos que quitó el último cobro completo' + (u.cobro ? ' y se quitará ese cobro del historial' : '') + '. ¿Continuar?', function () {
+      if (u.cobro) cobros = cobros.filter(function (c) { return c.id !== u.cobro; });
+      var ids = {};
+      S.forEach(function (x) { ids[x.id] = true; });
+      var n = 0;
+      u.turnos.forEach(function (x) { if (!ids[x.id]) { S.push(x); n++; } });
+      try { localStorage.removeItem(KU); } catch (e) {}
+      save(KC, cobros); save(K.s, S);
+      renderCobros(); refresh(); vibrar('suave'); toast('Deshecho: ' + enTurnos(n) + ' restaurado' + (n === 1 ? '' : 's'), 3200);
+    }, 'Deshacer', true);
+  }
+  function borrarCobro(id) {
+    var c = cobros.filter(function (x) { return x.id === id; })[0];
+    if (!c) return;
+    ask('Se eliminará este registro del historial. Si sus turnos siguen en la lista, quedarán como pagados sin registrar; si ya se quitaron, solo se recuperan con "Deshacer" (si fue el último cobro completo). ¿Continuar?', function () {
+      cobros = cobros.filter(function (x) { return x.id !== id; });
+      S.forEach(function (s) { if (s.cobro === id) s.cobro = null; });
+      var u = load(KU, null);
+      if (u && u.cobro === id) { try { localStorage.removeItem(KU); } catch (e) {} }
+      save(KC, cobros); save(K.s, S);
+      renderCobros(); refresh(); vibrar('suave'); toast('Registro eliminado');
+    }, 'Eliminar');
+  }
+  $('btn-cobro').addEventListener('click', guardarCobro);
+  $('btn-cobro-todo').addEventListener('click', cobrarCompleto);
+  $('btn-deshacer').addEventListener('click', deshacerCompleto);
 
   /* ---------- Inicio de la app ---------- */
   buildWheel('w-h', 24);
