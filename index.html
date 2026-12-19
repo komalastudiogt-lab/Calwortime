@@ -159,6 +159,11 @@ try { var t = JSON.parse(localStorage.getItem('calwortime_tema')); if (t === 'cl
       <button class="btn full" id="btn-pdf"><svg class="ic"><use href="#i-share"/></svg>Compartir PDF</button>
       <button class="btn ghost full" id="btn-tarjeta"><svg class="ic"><use href="#i-img"/></svg>Compartir tarjeta</button>
     </div>
+    <div class="sheet" id="chq-sec">
+      <h3>Cheques y diferencias</h3>
+      <small class="muted">Compara lo que registraste con lo que realmente te pagan.</small>
+      <div id="chq-res"></div>
+    </div>
     <div class="sheet">
       <h3>Historial de cobros</h3>
       <small class="muted">Cada registro guarda la fecha y hora en que cobraste. Toca uno para ver el detalle.</small>
@@ -258,6 +263,18 @@ try { var t = JSON.parse(localStorage.getItem('calwortime_tema')); if (t === 'cl
     <small id="bq-msg"></small>
     <div class="bq-teclado" id="bq-teclado"></div>
     <button type="button" class="link" id="bq-olvide">Olvidé mi PIN</button>
+  </div>
+</div>
+
+<div id="m-cheque" class="modal">
+  <div class="box ch">
+    <h3 id="ch-t">Cheque</h3>
+    <small class="muted" id="ch-sub"></small>
+    <label><span id="ch-lbl">Monto real del cheque</span><input type="number" id="ch-real" inputmode="decimal" step="0.01" min="0" placeholder="Lo que te pagaron"></label>
+    <div class="ch-sec" id="ch-inc-t">Incentivo por buque (opcional)</div>
+    <div id="ch-bq"></div>
+    <div class="ch-res" id="ch-res"></div>
+    <div class="qa"><button type="button" class="btn ghost" data-close>Cancelar</button><button type="button" class="btn" id="ch-ok">Guardar</button></div>
   </div>
 </div>
 
