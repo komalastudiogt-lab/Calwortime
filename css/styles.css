@@ -337,3 +337,33 @@ main{overflow-x:hidden}
 .vacio .v-d{fill:none;stroke:var(--txt);stroke-width:4;stroke-linecap:round}
 .vacio path.v-e{fill:none;stroke:var(--lime);stroke-width:3.5;stroke-linecap:round}
 .vacio circle.v-e{fill:var(--lime)}
+
+/* ===== Cheque: lo que realmente te pagan ===== */
+.box.ch{max-width:380px;max-height:88vh;overflow-y:auto}
+.box.ch label{margin-top:12px}
+.ch-sec{margin:16px 0 2px;font-weight:700;font-size:.9rem}
+.ch-fila{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--bd)}
+.ch-fila b{display:block;font-size:.92rem}
+.ch-in{width:122px;text-align:right}
+.ch-in input{padding:10px 12px;text-align:right;margin-top:0}
+.ch-pc{display:block;min-height:1.1em;margin-top:3px}
+.ch-res{margin-top:14px;padding:12px;border-radius:14px;background:rgba(var(--ac-rgb),.08);border:1px dashed rgba(var(--ac-rgb),.45)}
+.ch-l{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:.88rem;color:var(--muted)}
+.ch-l b{color:var(--txt);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-dif{margin-top:8px;padding-top:10px;border-top:1px solid var(--bd);display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px}
+.ch-dif span{font-weight:700}
+.ch-dif b{font-size:1.3rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-dif small{flex-basis:100%;text-align:right}
+.ch-dif.pos b{color:var(--lime)}
+.ch-dif.neg b{color:var(--red)}
+.ch-nota{margin-top:6px;font-size:.8rem;color:var(--muted)}
+.ch-box{margin:4px 0 10px;padding:10px 12px;border-radius:12px;background:rgba(var(--ac-rgb),.07)}
+.ch-ib{padding:8px 0;border-top:1px solid var(--bd)}
+.ch-ib-t{display:flex;justify-content:space-between;gap:10px}
+.ch-ib-t b{color:var(--lime);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ch-ib small{display:block;margin-top:2px}
+.cb-der{text-align:right}
+.cb-chip{display:block;margin-top:2px;font-weight:700}
+.cb-chip.pos{color:var(--lime)}
+.cb-chip.neg{color:var(--red)}
+.btn.sm{padding:9px 12px;font-size:.85rem;margin-top:8px}
