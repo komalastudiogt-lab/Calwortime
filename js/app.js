@@ -87,8 +87,8 @@
     return '<div class="row"><div class="acts">' +
       '<button data-a="edit" data-id="' + s.id + '">' + ic('edit') + '</button>' +
       '<button data-a="del" data-id="' + s.id + '" class="d">' + ic('trash') + '</button></div>' +
-      '<div class="item' + (s.paid ? ' ok' : '') + (s.id === ultimoId ? ' nuevo' : '') + (s.id === cambioId ? ' cambio' : '') + '"><div><b>' + s.date + '</b><small>' + (r ? r + ' · ' : '') + s.start + ' - ' + s.end +
-      (s.notes ? ' · ' + esc(s.notes) : '') + '</small></div>' +
+      '<div class="item' + (s.paid ? ' ok' : '') + (s.id === ultimoId ? ' nuevo' : '') + (s.id === cambioId ? ' cambio' : '') + '"><div class="it-l"><span class="av" style="background:' + colorBq(nomBuque(s)) + '">' + esc(iniciales(nomBuque(s))) + '</span><div><b>' + s.date + '</b><small>' + (r ? r + ' · ' : '') + s.start + ' - ' + s.end +
+      (s.notes ? ' · ' + esc(s.notes) : '') + '</small></div></div>' +
       '<div class="r"><span class="lime">' + money(c.pay) + '</span><small>' + c.h.toFixed(2) + ' h</small>' +
       '<button data-a="pay" data-id="' + s.id + '" class="bd ' + (s.paid ? 'ok' : '') + '">' +
       (s.paid ? ic('tick') + 'Pagado' : 'Por cobrar') + '</button></div></div></div>';
@@ -134,9 +134,9 @@
     vals.forEach(function (v, j) { pts.push((j * 110 / 6).toFixed(1) + ',' + (37 - (v / mx) * 32).toFixed(1)); });
     var last = pts[6].split(',');
     $('spark').innerHTML =
-      '<polygon points="0,40 ' + pts.join(' ') + ' 110,40" fill="rgba(255,242,26,.14)"/>' +
-      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="#FFF21A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" fill="#FFF21A"/>';
+      '<polygon points="0,40 ' + pts.join(' ') + ' 110,40" fill="rgba(' + cv('--hhi-rgb') + ',.14)"/>' +
+      '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + cv('--hero-hi') + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<circle cx="' + last[0] + '" cy="' + last[1] + '" r="3" fill="' + cv('--hero-hi') + '"/>';
   }
   function lunes(iso) {
     var p = String(iso).split('-'), f = new Date(+p[0], +p[1] - 1, +p[2]);
@@ -170,13 +170,224 @@
     return out;
   }
 
+  /* ---------- Temas, buques, saludo, confeti, dona y tarjeta ---------- */
+  var FUENTE = '"Space Grotesk","Segoe UI",Roboto,sans-serif';
+  function cv(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+
+  // Temas
+  var tema = load('calwortime_tema', 'lavanda');
+  if (tema !== 'claro' && tema !== 'oceano') tema = 'lavanda';
+  function marcarTema() {
+    Array.prototype.forEach.call(document.querySelectorAll('#temas .tm'), function (b) { b.classList.toggle('on', b.getAttribute('data-t') === tema); });
+  }
+  function aplicarTema(t) {
+    tema = t;
+    if (t === 'lavanda') document.documentElement.removeAttribute('data-tema');
+    else document.documentElement.setAttribute('data-tema', t);
+    save('calwortime_tema', t);
+    vibrar('suave');
+    marcarTema();
+    if ($('v-inicio').classList.contains('active')) renderHome();
+    if ($('v-informes').classList.contains('active')) renderReport();
+  }
+
+  // Un color fijo para cada buque (el mismo nombre siempre da el mismo color)
+  var BQ_COL = ['#A66BFF', '#FFC83D', '#2DD4BF', '#FF7A6B', '#5AA9FF', '#7EE081', '#F78FD0', '#FF9F43'];
+  var KBQ = 'calwortime_buques';
+  var mapaBq = load(KBQ, {});
+  if (!mapaBq || typeof mapaBq !== 'object' || Array.isArray(mapaBq)) mapaBq = {};
+  function nomBuque(s) { return String(s.notes || '').replace(/\s+/g, ' ').trim(); }
+  function colorBq(n) {
+    if (!n) return '#8a8a96';
+    var k = 'b:' + n.toLowerCase();
+    if (!Object.prototype.hasOwnProperty.call(mapaBq, k)) { mapaBq[k] = Object.keys(mapaBq).length % BQ_COL.length; save(KBQ, mapaBq); }
+    return BQ_COL[mapaBq[k] % BQ_COL.length];
+  }
+  function iniciales(n) {
+    if (!n) return '·';
+    var w = n.split(' ');
+    return (w.length > 1 ? w[0].charAt(0) + w[1].charAt(0) : n.slice(0, 2)).toUpperCase();
+  }
+
+  // Saludo según la hora
+  function saludo() {
+    var h = new Date().getHours();
+    var man = h >= 5 && h < 12, tar = h >= 12 && h < 19;
+    var nom = String(P.nombre || '').trim().split(/\s+/)[0];
+    $('saludo-t').textContent = (man ? 'Buenos días' : tar ? 'Buenas tardes' : 'Buenas noches') + (nom ? ', ' + nom : '');
+    $('saludo-u').setAttribute('href', '#i-' + (man ? 'sol' : tar ? 'atardecer' : 'luna'));
+  }
+
+  // Confeti discreto (solo canvas; se borra solo a los 1.7 s)
+  function confeti() {
+    if (reducir) return;
+    var can = document.createElement('canvas');
+    var W = window.innerWidth, H = window.innerHeight, d = Math.min(window.devicePixelRatio || 1, 2);
+    can.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:90';
+    can.width = W * d; can.height = H * d;
+    document.body.appendChild(can);
+    var x = can.getContext('2d'); x.scale(d, d);
+    var cols = [cv('--hero-hi'), cv('--cobalt'), cv('--lime'), '#ffffff'], ps = [], i;
+    for (i = 0; i < 70; i++) {
+      ps.push({ x: W / 2 + (Math.random() - .5) * 60, y: H * .62, vx: (Math.random() - .5) * 9, vy: -(6 + Math.random() * 8),
+        g: .28 + Math.random() * .1, r: 3 + Math.random() * 4, a: Math.random() * 6.28, va: (Math.random() - .5) * .4, c: cols[i % cols.length] });
+    }
+    var t0 = null;
+    function paso(t) {
+      if (t0 === null) t0 = t;
+      var k = (t - t0) / 1700;
+      x.clearRect(0, 0, W, H);
+      ps.forEach(function (p) {
+        p.vy += p.g; p.x += p.vx; p.y += p.vy; p.vx *= .99; p.a += p.va;
+        x.save(); x.globalAlpha = Math.max(0, 1 - k * k); x.translate(p.x, p.y); x.rotate(p.a);
+        x.fillStyle = p.c; x.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); x.restore();
+      });
+      if (k < 1) requestAnimationFrame(paso);
+      else if (can.parentNode) can.parentNode.removeChild(can);
+    }
+    requestAnimationFrame(paso);
+  }
+
+  // Dona por buque (SVG propio, sin librerías)
+  var grupos = [], donaTotal = 0, donaSel = -1;
+  function selDona(i) {
+    var x = grupos[i], svg = $('dona-svg');
+    donaSel = x ? i : -1;
+    svg.classList.toggle('sel', !!x);
+    Array.prototype.forEach.call(svg.querySelectorAll('.seg'), function (c) { c.classList.toggle('on', +c.getAttribute('data-di') === i); });
+    Array.prototype.forEach.call(document.querySelectorAll('#dona-leyenda .leg'), function (r) { r.classList.toggle('on', +r.getAttribute('data-di') === i); });
+    $('dona-n').textContent = x ? x.n : 'Total';
+    $('dona-t').textContent = money(x ? x.m : donaTotal);
+  }
+  function dona(list) {
+    var g = {}, orden = [], tot = 0;
+    list.forEach(function (s) {
+      var n = nomBuque(s), k = 'b:' + n.toLowerCase(), c = calc(s);
+      if (!g[k]) { g[k] = { n: n || 'Sin buque', m: 0, h: 0, col: colorBq(n) }; orden.push(k); }
+      g[k].m += c.pay; g[k].h += c.h; tot += c.pay;
+    });
+    grupos = orden.map(function (k) { return g[k]; }).sort(function (a, b) { return b.m - a.m; });
+    if (grupos.length > 7) {
+      var otros = { n: 'Otros', m: 0, h: 0, col: '#8a8a96' };
+      grupos.slice(7).forEach(function (x) { otros.m += x.m; otros.h += x.h; });
+      grupos = grupos.slice(0, 7); grupos.push(otros);
+    }
+    var C = 2 * Math.PI * 44, acc = 0, seg = '';
+    grupos.forEach(function (x, i) {
+      var len = tot > 0 ? x.m / tot * C : 0, vis = Math.max(0, len - 1.5);
+      seg += '<circle class="seg" data-di="' + i + '" cx="60" cy="60" r="44" fill="none" stroke="' + x.col + '" stroke-width="16" stroke-dasharray="' +
+        vis.toFixed(2) + ' ' + (C - vis).toFixed(2) + '" stroke-dashoffset="' + (-acc).toFixed(2) + '"/>';
+      acc += len;
+    });
+    $('dona-svg').innerHTML = '<circle cx="60" cy="60" r="44" fill="none" stroke-width="16" style="stroke:rgba(var(--fg-rgb),.08)"/><g transform="rotate(-90 60 60)">' + seg + '</g>';
+    $('dona-leyenda').innerHTML = grupos.length ? grupos.map(function (x, i) {
+      var pc = tot > 0 ? Math.round(x.m / tot * 100) : 0;
+      return '<div class="leg" data-di="' + i + '"><i class="dot" style="background:' + x.col + '"></i><span>' + esc(x.n) + '</span><b>' + money(x.m) + '</b><small>' + pc + '%</small></div>';
+    }).join('') : '<p class="empty">Sin turnos en este periodo</p>';
+    donaTotal = tot; selDona(-1);
+  }
+
+  // Tarjeta de resumen para compartir (imagen PNG)
+  function rrect(x, a, b, w, h, r) {
+    x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
+    x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
+  }
+  function recortar(x, t, max) {
+    while (x.measureText(t).width > max && t.length > 2) t = t.slice(0, -2) + '…';
+    return t;
+  }
+  function tarjeta() {
+    var f = $('filtro').value, desde = f === 'all' ? null : new Date(Date.now() - (+f) * 864e5);
+    var list = S.filter(function (s) { return !desde || new Date(s.date + 'T00:00') >= desde; });
+    if (!list.length) { toast('No hay turnos en este periodo'); return; }
+    var tot = 0, hrs = 0, porCobrar = 0, g = {}, orden = [];
+    list.forEach(function (s) {
+      var c = calc(s), n = nomBuque(s), k = 'b:' + n.toLowerCase();
+      tot += c.pay; hrs += c.h; if (!s.paid) porCobrar += c.pay;
+      if (!g[k]) { g[k] = { n: n || 'Sin buque', m: 0, col: colorBq(n) }; orden.push(k); }
+      g[k].m += c.pay;
+    });
+    var top = orden.map(function (k) { return g[k]; }).sort(function (a, b) { return b.m - a.m; }).slice(0, 3);
+    var periodo = f === 'all' ? 'Todo el historial' : 'Últimos ' + f + ' días';
+    var col = { a: cv('--hero-a'), b: cv('--hero-b'), hi: cv('--hero-hi') };
+    var img = new Image();
+    function dibujar(conIcono) {
+      var W = 1080, H = 1350, can = document.createElement('canvas');
+      can.width = W; can.height = H;
+      var x = can.getContext('2d'), gr = x.createLinearGradient(0, 0, W, H);
+      gr.addColorStop(0, col.a); gr.addColorStop(1, col.b); x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      var rg = x.createRadialGradient(W * .85, H * .1, 20, W * .85, H * .1, 560);
+      rg.addColorStop(0, 'rgba(255,255,255,.22)'); rg.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = rg; x.fillRect(0, 0, W, H);
+      var ix = 70;
+      if (conIcono && img.width) {
+        x.save(); rrect(x, 70, 70, 110, 110, 28); x.clip(); x.drawImage(img, 70, 70, 110, 110); x.restore(); ix = 206;
+      }
+      x.textBaseline = 'alphabetic'; x.fillStyle = '#fff'; x.font = '700 54px ' + FUENTE; x.fillText('Calwortime', ix, 142);
+      x.font = '500 30px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.8)'; x.fillText(periodo, ix, 184);
+      x.font = '500 40px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.92)';
+      x.fillText(recortar(x, P.nombre ? 'Resumen de ' + P.nombre : 'Mi resumen', 940), 70, 300);
+      x.font = '500 28px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText('TOTAL DEL PERIODO', 70, 420);
+      var tam = 170; do { x.font = '700 ' + tam + 'px ' + FUENTE; tam -= 6; } while (x.measureText(money(tot)).width > 940 && tam > 40);
+      x.fillStyle = col.hi; x.fillText(money(tot), 70, 580);
+      x.font = '500 36px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.92)';
+      x.fillText(hrs.toFixed(2) + ' horas · ' + list.length + (list.length === 1 ? ' turno' : ' turnos'), 70, 650);
+      var cajas = [['Horas', hrs.toFixed(1)], ['Turnos', String(list.length)], ['Por cobrar', money(porCobrar)]];
+      cajas.forEach(function (c, i) {
+        var bx = 70 + i * 320;
+        x.fillStyle = 'rgba(255,255,255,.14)'; rrect(x, bx, 720, 300, 150, 28); x.fill();
+        x.font = '500 26px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.7)'; x.fillText(c[0], bx + 26, 770);
+        var t2 = 52; do { x.font = '700 ' + t2 + 'px ' + FUENTE; t2 -= 4; } while (x.measureText(c[1]).width > 250 && t2 > 24);
+        x.fillStyle = '#fff'; x.fillText(c[1], bx + 26, 836);
+      });
+      x.font = '700 36px ' + FUENTE; x.fillStyle = '#fff'; x.fillText('Por buque', 70, 960);
+      top.forEach(function (b, i) {
+        var y = 1030 + i * 80;
+        x.fillStyle = b.col; x.beginPath(); x.arc(86, y - 12, 14, 0, 6.2832); x.fill();
+        x.font = '500 34px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.95)'; x.textAlign = 'left';
+        x.fillText(recortar(x, b.n, 560), 118, y);
+        x.font = '700 34px ' + FUENTE; x.fillStyle = col.hi; x.textAlign = 'right'; x.fillText(money(b.m), 1010, y); x.textAlign = 'left';
+      });
+      x.font = '500 26px ' + FUENTE; x.fillStyle = 'rgba(255,255,255,.6)'; x.fillText('Hecho con Calwortime', 70, 1288);
+      x.textAlign = 'right'; x.fillText(fechaHora(Date.now()), 1010, 1288); x.textAlign = 'left';
+      return can;
+    }
+    function terminar(conIcono) {
+      var url;
+      try { url = dibujar(conIcono).toDataURL('image/jpeg', 0.93); }
+      catch (e) { if (conIcono) { terminar(false); } else { toast('No se pudo crear la tarjeta'); } return; }
+      var b64 = url.split(',')[1], nombre = 'calwortime-resumen-' + today() + '.jpg';
+      if (window.NativeShare) {
+        var r = window.NativeShare(b64, nombre);
+        if (r && r.catch) r.catch(function () { toast('No se pudo compartir'); });
+      } else {
+        var bin = atob(b64), arr = new Uint8Array(bin.length), i;
+        for (i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        download(new Blob([arr], { type: 'image/jpeg' }), nombre);
+      }
+      vibrar('exito');
+    }
+    var listo = (document.fonts && document.fonts.load)
+      ? Promise.all([document.fonts.load('700 40px "Space Grotesk"'), document.fonts.load('500 24px "Space Grotesk"')]).catch(function () {})
+      : Promise.resolve();
+    listo.then(function () {
+      img.onload = function () { terminar(true); };
+      img.onerror = function () { terminar(false); };
+      img.src = './icon.png';
+    });
+  }
+  $('btn-tarjeta').addEventListener('click', tarjeta);
+  $('temas').addEventListener('click', function (e) { var b = e.target.closest('[data-t]'); if (b) aplicarTema(b.getAttribute('data-t')); });
+  $('dona-sec').addEventListener('click', function (e) {
+    var r = e.target.closest('[data-di]');
+    if (!r) { selDona(-1); return; }
+    var i = +r.getAttribute('data-di');
+    selDona(i === donaSel ? -1 : i);
+  });
+
   var VACIO = '<div class="vacio"><svg viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">' +
-    '<circle cx="60" cy="60" r="46" fill="rgba(166,107,255,.10)" stroke="#A66BFF" stroke-width="2.5"/>' +
-    '<circle cx="60" cy="60" r="38" fill="none" stroke="rgba(166,107,255,.4)" stroke-width="1" stroke-dasharray="2 5"/>' +
-    '<path d="M60 20v7M60 93v7M20 60h7M93 60h7" stroke="#A66BFF" stroke-width="3" stroke-linecap="round"/>' +
-    '<path d="M60 60L75 69" stroke="#f2f2f5" stroke-width="4" stroke-linecap="round"/>' +
-    '<path class="mano" d="M60 60V34" stroke="#FFF21A" stroke-width="3.5" stroke-linecap="round"/>' +
-    '<circle cx="60" cy="60" r="4" fill="#FFF21A"/></svg>' +
+    '<circle class="v-a" cx="60" cy="60" r="46"/><circle class="v-b" cx="60" cy="60" r="38"/>' +
+    '<path class="v-c" d="M60 20v7M60 93v7M20 60h7M93 60h7"/><path class="v-d" d="M60 60L75 69"/>' +
+    '<path class="mano v-e" d="M60 60V34"/><circle class="v-e" cx="60" cy="60" r="4"/></svg>' +
     '<p>Aún no tienes turnos</p><small>Toca "Nuevo turno" o "Iniciar turno" para empezar</small></div>';
   // Pista de deslizar: la primera vez que hay turnos, la primera fila se mueve un poco y vuelve
   function pistaDeslizar() {
@@ -195,6 +406,7 @@
     animar($('tot-h'), h, function (v) { return v.toFixed(2) + ' hrs acumuladas'; });
     animar($('tot-m'), m, money);
     renderSpark();
+    saludo();
     $('fecha').textContent = new Date().toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' });
     var l = sorted();
     $('lista').innerHTML = l.length ? listaSemanas(l) : VACIO;
@@ -238,7 +450,7 @@
     if (!arr.length) return html + '<p class="empty">Sin registros</p>';
     return html + arr.map(function (s) {
       var c = calc(s);
-      return '<div class="rr' + (s.cobro ? ' reg' : '') + '"><span>' + s.date + ' ' + s.start + '-' + s.end +
+      return '<div class="rr' + (s.cobro ? ' reg' : '') + '"><span><i class="dot" style="background:' + colorBq(nomBuque(s)) + '"></i>' + s.date + ' ' + s.start + '-' + s.end +
         (s.notes ? '<br><small>' + esc(s.notes) + '</small>' : '') + '</span>' +
         '<span>' + c.h.toFixed(2) + ' h<br><b class="lime">' + money(c.pay) + '</b></span>' +
         '<button class="x" data-a="del" data-id="' + s.id + '" aria-label="Eliminar">' + ic('x') + '</button></div>';
@@ -252,6 +464,7 @@
     $('rep-por').innerHTML = block(ic('clock') + 'Por Cobrar', list.filter(function (s) { return !s.paid; }));
     $('rep-pag').innerHTML = block(ic('check') + 'Pagados (Cobrados)', list.filter(function (s) { return s.paid; }));
     drawChart(list);
+    dona(list);
     renderCobros();
   }
   function drawChart(list) {
@@ -268,9 +481,9 @@
           data: k.map(function (d) { return +by[d].toFixed(2); }),
           backgroundColor: function (c) {
             var a = c.chart.chartArea;
-            if (!a) return '#A66BFF';
+            if (!a) return cv('--cobalt');
             var g = c.chart.ctx.createLinearGradient(0, a.bottom, 0, a.top);
-            g.addColorStop(0, '#A66BFF'); g.addColorStop(1, '#FFF21A');
+            g.addColorStop(0, cv('--cobalt')); g.addColorStop(1, cv('--lime'));
             return g;
           },
           borderWidth: 0, borderRadius: 8, borderSkipped: false, maxBarThickness: 38
@@ -283,15 +496,15 @@
         plugins: {
           legend: { display: false },
           tooltip: {
-            backgroundColor: '#212121', borderColor: '#FFF21A', borderWidth: 1, displayColors: false,
-            titleColor: '#9b9ba6', bodyColor: '#FFF21A', bodyFont: { weight: 'bold', size: 14 },
+            backgroundColor: cv('--card'), borderColor: cv('--lime'), borderWidth: 1, displayColors: false,
+            titleColor: cv('--muted'), bodyColor: cv('--lime'), bodyFont: { weight: 'bold', size: 14 },
             padding: 10, cornerRadius: 10,
             callbacks: { label: function (c) { return money(c.parsed.y); } }
           }
         },
         scales: {
-          x: { ticks: { color: '#9b9ba6' }, grid: { display: false } },
-          y: { ticks: { color: '#9b9ba6' }, grid: { color: 'rgba(166,107,255,.15)' } }
+          x: { ticks: { color: cv('--muted') }, grid: { display: false } },
+          y: { ticks: { color: cv('--muted') }, grid: { color: 'rgba(' + cv('--ac-rgb') + ',.15)' } }
         }
       }
     });
@@ -410,6 +623,7 @@
     $('p-nombre').value = P.nombre; $('p-moneda').value = P.moneda;
     $('p-tarifa').value = P.tarifa || ''; $('p-festivo').value = P.festivo;
     $('p-vib').checked = vib;
+    marcarTema();
     refrescarPin();
   }
 
@@ -460,7 +674,7 @@
     document.body.classList.add('pdf');
     var name = 'calwortime-reporte-' + today() + '.pdf';
     window.html2pdf()
-      .set({ margin: 8, filename: name, html2canvas: { scale: 2, backgroundColor: '#171717' },
+      .set({ margin: 8, filename: name, html2canvas: { scale: 2, backgroundColor: cv('--bg') },
         jsPDF: { unit: 'mm', format: 'a4' } })
       .from($('rep')).outputPdf('datauristring')
       .then(function (uri) {
@@ -799,7 +1013,7 @@
   $('bq-cerrar').addEventListener('click', function () { cerrarBloqueo(false); });
   $('bq-olvide').addEventListener('click', function () {
     ask('Esto borra todos tus turnos, tu perfil y el PIN. ¿Continuar?', function () {
-      ['calwortime_perfil', 'calwortime_turnos', 'calwortime_activo', 'calwortime_pin', 'calwortime_bio', 'calwortime_bq', 'calwortime_pista', 'calwortime_vibrar', 'calwortime_cobros', 'calwortime_undo'].forEach(function (k) {
+      ['calwortime_perfil', 'calwortime_turnos', 'calwortime_activo', 'calwortime_pin', 'calwortime_bio', 'calwortime_bq', 'calwortime_pista', 'calwortime_vibrar', 'calwortime_cobros', 'calwortime_undo', 'calwortime_buques', 'calwortime_tema'].forEach(function (k) {
         try { localStorage.removeItem(k); } catch (e) {}
       });
       location.reload();
@@ -895,9 +1109,10 @@
     var u = load(KU, null);
     $('btn-deshacer').hidden = !(u && Array.isArray(u.turnos) && (!u.cobro || cobros.some(function (c) { return c.id === u.cobro; })));
   }
-  function terminarCobro(id, msg) {
+  function terminarCobro(id, msg, fiesta) {
     ultimoCobro = id; renderCobros(); refresh(); ultimoCobro = null;
     vibrar('exito'); toast(msg, 3200);
+    if (fiesta) confeti();
   }
   function guardarCobro() {
     var a = sumar(pagadosSinRegistrar());
@@ -928,7 +1143,7 @@
       q.forEach(function (x) { ids[x.id] = true; });
       S = S.filter(function (x) { return !ids[x.id]; });
       save(K.s, S); save(KC, cobros); save(KU, { cobro: id, turnos: copia });
-      terminarCobro(id, id ? 'Cobro completo guardado: ' + money(t.m) : 'Turnos pagados quitados de la lista');
+      terminarCobro(id, id ? 'Cobro completo guardado: ' + money(t.m) : 'Turnos pagados quitados de la lista', !!id);
     }, 'Cobrar completo', true);
   }
   function deshacerCompleto() {
