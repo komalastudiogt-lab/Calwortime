@@ -703,8 +703,9 @@
           save(K.s, S); refresh(); toast('Jornada eliminada');
         });
       } else if (a === 'edit') startEdit(id);
-      else if (a === 'cb-abrir') { var it = b.closest('.cb-item'); if (it) it.classList.toggle('abierto'); }
+      else if (a === 'cb-abrir') { var it = b.closest('.cb-item'); if (it) { it.classList.toggle('abierto'); abiertoCobro = it.classList.contains('abierto') ? id : null; } }
       else if (a === 'cb-borrar') borrarCobro(id);
+      else if (a === 'cb-cheque') editarCheque(id);
       return;
     }
     var g = e.target.closest('[data-go]'); if (g) return go(g.dataset.go);
@@ -1059,7 +1060,7 @@
   var KC = 'calwortime_cobros', KU = 'calwortime_undo';
   var cobros = load(KC, []);
   if (!Array.isArray(cobros)) cobros = [];
-  var ultimoCobro = null;
+  var ultimoCobro = null, abiertoCobro = null;
   function fechaHora(ts) {
     var d = new Date(ts);
     return d.getDate() + ' ' + MES3[d.getMonth()] + ' ' + d.getFullYear() + ' · ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
@@ -1088,11 +1089,16 @@
     var det = (c.turnos || []).map(function (t) {
       return '<div class="cb-l"><span>' + esc(t.d) + ' · ' + esc(t.i) + ' - ' + esc(t.f) + (t.n ? ' · ' + esc(t.n) : '') + '</span><span>' + esc(c.mon) + ' ' + (+t.m).toFixed(2) + '</span></div>';
     }).join('');
-    return '<div class="cb-item' + (c.id === ultimoCobro ? ' nuevo' : '') + '">' +
+    var chip = '';
+    if (tieneCheque(c)) {
+      var r = resultado(+c.total, +c.cheque, c.inc, c.tar || P.tarifa);
+      chip = '<small class="cb-chip ' + (r.dif > 0 ? 'pos' : r.dif < 0 ? 'neg' : '') + '">Dif. ' + signo(r.dif, c.mon) + '</small>';
+    }
+    return '<div class="cb-item' + (c.id === ultimoCobro ? ' nuevo' : '') + (c.id === abiertoCobro ? ' abierto' : '') + '">' +
       '<div class="cb-top" data-a="cb-abrir" data-id="' + esc(c.id) + '"><div><b>' + fechaHora(c.ts) +
       (c.tipo === 'completo' ? '<span class="cb-tag">Completo</span>' : '') + '</b><small>' + enTurnos(c.n) + ' · ' + (+c.h).toFixed(2) + ' h</small></div>' +
-      '<div class="cb-monto">' + esc(c.mon) + ' ' + (+c.total).toFixed(2) + '</div></div>' +
-      '<div class="cb-det">' + det + '<button type="button" class="link" data-a="cb-borrar" data-id="' + esc(c.id) + '">Eliminar este registro</button></div></div>';
+      '<div class="cb-der"><div class="cb-monto">' + esc(c.mon) + ' ' + (+c.total).toFixed(2) + '</div>' + chip + '</div></div>' +
+      '<div class="cb-det">' + chequeDetalle(c) + det + '<button type="button" class="link" data-a="cb-borrar" data-id="' + esc(c.id) + '">Eliminar este registro</button></div></div>';
   }
   function renderCobros() {
     var a = sumar(pagadosSinRegistrar()), b = sumar(porCobrar()), q = sumar(pagadosTodos());
@@ -1108,43 +1114,58 @@
     $('lista-cobros').innerHTML = l.length ? l.map(cobroHtml).join('') : '<p class="empty">Aún no has guardado cobros. Marca turnos como pagados y toca "Guardar cobro", o usa "Cobrar completo".</p>';
     var u = load(KU, null);
     $('btn-deshacer').hidden = !(u && Array.isArray(u.turnos) && (!u.cobro || cobros.some(function (c) { return c.id === u.cobro; })));
+    renderCheques();
   }
   function terminarCobro(id, msg, fiesta) {
     ultimoCobro = id; renderCobros(); refresh(); ultimoCobro = null;
     vibrar('exito'); toast(msg, 3200);
     if (fiesta) confeti();
   }
+  function cobroPorId(id) { return cobros.filter(function (x) { return x.id === id; })[0]; }
   function guardarCobro() {
     var a = sumar(pagadosSinRegistrar());
     if (!a.n) return;
-    ask('Se guardará un cobro de ' + money(a.m) + ' (' + enTurnos(a.n) + ', ' + a.h.toFixed(2) + ' h) con la fecha y la hora de ahora. Los turnos seguirán en la lista. ¿Continuar?', function () {
-      var p = pagadosSinRegistrar();
-      if (!p.length) return;
-      var id = nuevoCobro(p, 'parcial'), t = sumar(p);
-      p.forEach(function (s) { s.cobro = id; });
-      save(KC, cobros); save(K.s, S);
-      terminarCobro(id, 'Cobro guardado: ' + money(t.m));
-    }, 'Guardar cobro', true);
+    abrirCheque({
+      titulo: 'Guardar cobro', ok: 'Guardar cobro', nuevo: true,
+      sub: 'Se guardará un cobro de ' + money(a.m) + ' (' + enTurnos(a.n) + ', ' + a.h.toFixed(2) + ' h) con la fecha y la hora de ahora. Los turnos seguirán en la lista.',
+      turnos: detalle(pagadosSinRegistrar()), esperado: a.m, tar: P.tarifa, mon: P.moneda,
+      cb: function (real, incs) {
+        var p = pagadosSinRegistrar();
+        if (!p.length) return;
+        var id = nuevoCobro(p, 'parcial'), t = sumar(p);
+        p.forEach(function (s) { s.cobro = id; });
+        asignarCheque(cobroPorId(id), real, incs, P.tarifa);
+        save(KC, cobros); save(K.s, S);
+        terminarCobro(id, 'Cobro guardado: ' + money(t.m));
+      }
+    });
   }
   function cobrarCompleto() {
     var quitar = pagadosTodos(), nuevos = pagadosSinRegistrar();
     if (!quitar.length) return;
     var tn = sumar(nuevos), previos = quitar.length - nuevos.length;
-    ask((nuevos.length
-        ? 'Se guardará un cobro de ' + money(tn.m) + ' (' + enTurnos(tn.n) + ', ' + tn.h.toFixed(2) + ' h) con la fecha y la hora de ahora'
-        : 'No hay cobros nuevos por registrar')
-      + ' y se quitarán de la lista ' + enTurnos(quitar.length) + (quitar.length === 1 ? ' pagado' : ' pagados')
+    var cola = ' y se quitarán de la lista ' + enTurnos(quitar.length) + (quitar.length === 1 ? ' pagado' : ' pagados')
       + (previos ? ' (' + previos + ' ya estaba' + (previos === 1 ? '' : 'n') + ' en un cobro guardado)' : '')
-      + '. Los turnos por cobrar no se tocan. Podrás deshacerlo. ¿Continuar?', function () {
+      + '. Los turnos por cobrar no se tocan. Podrás deshacerlo.';
+    function hacer(real, incs) {
       var q = pagadosTodos(), p = pagadosSinRegistrar();
       if (!q.length) return;
       var copia = JSON.parse(JSON.stringify(S)), id = null, t = sumar(p), ids = {};
-      if (p.length) id = nuevoCobro(p, 'completo');
+      if (p.length) { id = nuevoCobro(p, 'completo'); asignarCheque(cobroPorId(id), real, incs, P.tarifa); }
       q.forEach(function (x) { ids[x.id] = true; });
       S = S.filter(function (x) { return !ids[x.id]; });
       save(K.s, S); save(KC, cobros); save(KU, { cobro: id, turnos: copia });
       terminarCobro(id, id ? 'Cobro completo guardado: ' + money(t.m) : 'Turnos pagados quitados de la lista', !!id);
-    }, 'Cobrar completo', true);
+    }
+    if (nuevos.length) {
+      abrirCheque({
+        titulo: 'Cobrar completo', ok: 'Cobrar completo', nuevo: true,
+        sub: 'Se guardará un cobro de ' + money(tn.m) + ' (' + enTurnos(tn.n) + ', ' + tn.h.toFixed(2) + ' h) con la fecha y la hora de ahora' + cola,
+        turnos: detalle(nuevos), esperado: tn.m, tar: P.tarifa, mon: P.moneda, cb: hacer
+      });
+    } else {
+      ask('No hay cobros nuevos por registrar' + cola + ' ¿Continuar?', function () { hacer(null, []); }, 'Cobrar completo', true);
+    }
   }
   function deshacerCompleto() {
     var u = load(KU, null);
@@ -1172,6 +1193,165 @@
       renderCobros(); refresh(); vibrar('suave'); toast('Registro eliminado');
     }, 'Eliminar');
   }
+  /* ---------- Cheque: lo que realmente te pagan, diferencia e incentivos ---------- */
+  function tieneCheque(c) { return c.cheque !== undefined && c.cheque !== null; }
+  function numero(v) { var n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; }
+  function mayus(t) { return String(t).replace(/[^A-ZÁÉÍÓÚÑ]/g, '').length; }
+  function buquesDe(turnos) {
+    var g = {}, orden = [];
+    (turnos || []).forEach(function (t) {
+      var nombre = String(t.n || '').replace(/\s+/g, ' ').trim(), k = 'b:' + nombre.toLowerCase();
+      if (!g[k]) { g[k] = { b: nombre || 'Sin buque', g: 0, h: 0 }; orden.push(k); }
+      else if (nombre && mayus(nombre) > mayus(g[k].b)) g[k].b = nombre;   // prefiere la variante mejor escrita
+      g[k].g += +t.m || 0; g[k].h += +t.h || 0;
+    });
+    return orden.map(function (k) { return g[k]; }).sort(function (a, b) { return b.g - a.g; });
+  }
+  // esperado = lo que sumaron tus turnos; real = el cheque; incentivos = lo que el cheque agrega por buque
+  function resultado(esperado, real, incs, tar) {
+    var i = 0;
+    (incs || []).forEach(function (x) { i += +x.m || 0; });
+    var base = real - i, dif = base - esperado;
+    if (Math.abs(dif) < 0.005) dif = 0;
+    return { real: real, inc: i, base: base, dif: dif, h: tar > 0 ? dif / tar : null };
+  }
+  function signo(m, mon) { return (m > 0 ? '+' : m < 0 ? '-' : '') + mon + ' ' + Math.abs(m).toFixed(2); }
+  function tiempo(h) {
+    if (h === null) return 'sin tarifa';
+    var t = Math.round(Math.abs(h) * 60);
+    return (h > 0.0001 ? '+' : h < -0.0001 ? '-' : '') + Math.floor(t / 60) + ' h ' + pad(t % 60) + ' min';
+  }
+  function resumenHtml(esp, real, incs, tar, mon) {
+    var h = '<div class="ch-l"><span>Esperado por tus turnos</span><b>' + esc(mon) + ' ' + esp.toFixed(2) + '</b></div>';
+    if (real === null) return h + '<p class="ch-nota">Escribe el monto del cheque para ver la diferencia.</p>';
+    var r = resultado(esp, real, incs, tar);
+    h += '<div class="ch-l"><span>Cheque real</span><b>' + esc(mon) + ' ' + real.toFixed(2) + '</b></div>';
+    if (r.inc) {
+      h += '<div class="ch-l"><span>Incentivos</span><b>- ' + esc(mon) + ' ' + r.inc.toFixed(2) + '</b></div>' +
+        '<div class="ch-l"><span>Pago por horas</span><b>' + esc(mon) + ' ' + r.base.toFixed(2) + '</b></div>';
+    }
+    h += '<div class="ch-dif ' + (r.dif > 0 ? 'pos' : r.dif < 0 ? 'neg' : '') + '"><span>Diferencia</span><b>' + signo(r.dif, esc(mon)) + '</b>' +
+      '<small>≈ ' + tiempo(r.h) + (tar > 0 ? ' (a ' + esc(mon) + ' ' + (+tar).toFixed(2) + ' por hora)' : '') + '</small></div>' +
+      '<p class="ch-nota">' + (r.dif > 0 ? 'Te pagaron de más que lo registrado.' : r.dif < 0 ? 'Te pagaron de menos que lo registrado.' : 'Coincide con lo que registraste.') + '</p>';
+    return h;
+  }
+  function incentivosHtml(incs, mon) {
+    if (!incs || !incs.length) return '';
+    return '<div class="ch-sec">Incentivos</div>' + incs.map(function (x) {
+      var g = +x.g || 0, hh = +x.h || 0, m = +x.m || 0;
+      return '<div class="ch-ib"><div class="ch-ib-t"><span><i class="dot" style="background:' + colorBq(x.b === 'Sin buque' ? '' : x.b) + '"></i>' + esc(x.b) + '</span><b>' + esc(mon) + ' ' + m.toFixed(2) + '</b></div>' +
+        '<small>' + (g > 0 ? '≈ ' + (m / g * 100).toFixed(1) + '% de lo ganado' : '') + (g > 0 && hh > 0 ? ' · ' : '') + (hh > 0 ? esc(mon) + ' ' + (m / hh).toFixed(2) + ' por hora' : '') + '</small></div>';
+    }).join('');
+  }
+  function chequeDetalle(c) {
+    if (!tieneCheque(c)) {
+      return '<div class="ch-box"><small>Compara lo que te pagaron con lo que registraste.</small>' +
+        '<button type="button" class="btn ghost sm" data-a="cb-cheque" data-id="' + esc(c.id) + '"><svg class="ic"><use href="#i-plus"/></svg>Agregar cheque</button></div>';
+    }
+    return '<div class="ch-box">' + resumenHtml(+c.total, +c.cheque, c.inc, c.tar || P.tarifa, c.mon) + incentivosHtml(c.inc, c.mon) +
+      '<button type="button" class="link" data-a="cb-cheque" data-id="' + esc(c.id) + '">Editar cheque</button></div>';
+  }
+  function asignarCheque(c, real, incs, tar) {
+    if (!c) return;
+    if (real === null) { delete c.cheque; delete c.inc; delete c.tar; return; }
+    c.cheque = +real.toFixed(2); c.inc = incs || []; c.tar = tar;
+  }
+  function renderCheques() {
+    var l = cobros.filter(tieneCheque);
+    if (!l.length) {
+      $('chq-res').innerHTML = '<p class="empty">Aún no has registrado ningún cheque. Escríbelo al guardar un cobro, o abre un cobro del historial y toca "Agregar cheque".</p>';
+      return;
+    }
+    var mon = l[0].mon, esp = 0, base = 0, inc = 0, dif = 0, hh = 0, sinTar = false, pb = {}, orden = [];
+    l.forEach(function (c) {
+      var r = resultado(+c.total, +c.cheque, c.inc, c.tar || P.tarifa);
+      esp += +c.total; base += r.base; inc += r.inc; dif += r.dif;
+      if (r.h === null) sinTar = true; else hh += r.h;
+      (c.inc || []).forEach(function (x) {
+        var k = 'b:' + String(x.b).toLowerCase();
+        if (!pb[k]) { pb[k] = { b: x.b, n: 0, m: 0, g: 0, h: 0 }; orden.push(k); }
+        pb[k].n++; pb[k].m += +x.m || 0; pb[k].g += +x.g || 0; pb[k].h += +x.h || 0;
+      });
+    });
+    var h = '<div class="ch-l"><span>Cheques comparados</span><b>' + l.length + '</b></div>' +
+      '<div class="ch-l"><span>Esperado por tus turnos</span><b>' + esc(mon) + ' ' + esp.toFixed(2) + '</b></div>' +
+      '<div class="ch-l"><span>Pago por horas recibido</span><b>' + esc(mon) + ' ' + base.toFixed(2) + '</b></div>' +
+      (inc ? '<div class="ch-l"><span>Incentivos recibidos</span><b>' + esc(mon) + ' ' + inc.toFixed(2) + '</b></div>' : '') +
+      '<div class="ch-dif ' + (dif > 0.005 ? 'pos' : dif < -0.005 ? 'neg' : '') + '"><span>Diferencia acumulada</span><b>' + signo(Math.abs(dif) < 0.005 ? 0 : dif, esc(mon)) + '</b>' +
+      '<small>≈ ' + (sinTar ? 'sin tarifa en algunos cheques' : tiempo(hh)) + '</small></div>';
+    if (orden.length) {
+      h += '<div class="ch-sec">Incentivo por buque</div>' + orden.map(function (k) {
+        var x = pb[k];
+        return '<div class="ch-ib"><div class="ch-ib-t"><span><i class="dot" style="background:' + colorBq(x.b === 'Sin buque' ? '' : x.b) + '"></i>' + esc(x.b) + '</span><b>' + esc(mon) + ' ' + x.m.toFixed(2) + '</b></div>' +
+          '<small>' + x.n + (x.n === 1 ? ' cheque' : ' cheques') + ' · promedio ' + esc(mon) + ' ' + (x.m / x.n).toFixed(2) +
+          (x.g > 0 ? ' · ≈ ' + (x.m / x.g * 100).toFixed(1) + '% de lo ganado' : '') + (x.h > 0 ? ' · ' + esc(mon) + ' ' + (x.m / x.h).toFixed(2) + ' por hora' : '') + '</small></div>';
+      }).join('');
+    }
+    $('chq-res').innerHTML = h;
+  }
+
+  // Ventana para escribir el cheque
+  var chq = null;
+  function leerCheque() {
+    var real = numero($('ch-real').value), incs = [];
+    if (real !== null && real < 0) real = null;
+    Array.prototype.forEach.call(document.querySelectorAll('#ch-bq .ch-inc'), function (inp) {
+      var m = numero(inp.value), g = chq.grupos[+inp.getAttribute('data-i')];
+      if (m !== null && m > 0 && g) incs.push({ b: g.b, m: +m.toFixed(2), g: +g.g.toFixed(2), h: +g.h.toFixed(2) });
+    });
+    return { real: real, incs: incs };
+  }
+  function actualizarCheque() {
+    if (!chq) return;
+    var d = leerCheque();
+    $('ch-res').innerHTML = resumenHtml(chq.esperado, d.real, d.incs, chq.tar, chq.mon);
+    chq.grupos.forEach(function (g, i) {
+      var inp = document.querySelector('#ch-bq .ch-inc[data-i="' + i + '"]'), m = inp ? numero(inp.value) : null, el = $('ch-pc' + i);
+      el.textContent = (m && m > 0 && g.g > 0) ? '≈ ' + (m / g.g * 100).toFixed(1) + '%' + (g.h > 0 ? ' · ' + esc(chq.mon) + ' ' + (m / g.h).toFixed(2) + '/h' : '') : '';
+    });
+  }
+  function abrirCheque(o) {
+    chq = o; chq.grupos = buquesDe(o.turnos);
+    $('ch-t').textContent = o.titulo; $('ch-sub').textContent = o.sub || ''; $('ch-ok').textContent = o.ok;
+    $('ch-lbl').textContent = o.nuevo ? 'Monto real del cheque (opcional)' : 'Monto real del cheque';
+    $('ch-real').value = o.real !== undefined && o.real !== null ? o.real : '';
+    var prev = {};
+    (o.inc || []).forEach(function (x) { prev['b:' + String(x.b).toLowerCase()] = x.m; });
+    $('ch-inc-t').hidden = !chq.grupos.length;
+    $('ch-bq').innerHTML = chq.grupos.map(function (g, i) {
+      var k = 'b:' + g.b.toLowerCase(), v = Object.prototype.hasOwnProperty.call(prev, k) ? prev[k] : '';
+      return '<div class="ch-fila"><div><b><i class="dot" style="background:' + colorBq(g.b === 'Sin buque' ? '' : g.b) + '"></i>' + esc(g.b) + '</b>' +
+        '<small>Ganado ' + esc(o.mon) + ' ' + g.g.toFixed(2) + ' · ' + g.h.toFixed(2) + ' h</small></div>' +
+        '<div class="ch-in"><input type="number" class="ch-inc" data-i="' + i + '" inputmode="decimal" step="0.01" min="0" placeholder="0.00" value="' + v + '"><small class="ch-pc" id="ch-pc' + i + '"></small></div></div>';
+    }).join('');
+    actualizarCheque();
+    openM('m-cheque');
+  }
+  function editarCheque(id) {
+    var c = cobroPorId(id);
+    if (!c) return;
+    abrirCheque({
+      titulo: 'Cheque del cobro', ok: 'Guardar', nuevo: false,
+      sub: fechaHora(c.ts) + ' · ' + enTurnos(c.n) + ' · esperado ' + c.mon + ' ' + (+c.total).toFixed(2),
+      turnos: c.turnos, esperado: +c.total, tar: c.tar || P.tarifa, mon: c.mon,
+      real: tieneCheque(c) ? c.cheque : null, inc: c.inc || [],
+      cb: function (real, incs) {
+        asignarCheque(c, real, incs, c.tar || P.tarifa);
+        save(KC, cobros); renderCobros(); vibrar('exito');
+        toast(real === null ? 'Cheque quitado' : 'Cheque guardado', 2600);
+      }
+    });
+  }
+  $('ch-real').addEventListener('input', actualizarCheque);
+  $('ch-bq').addEventListener('input', actualizarCheque);
+  $('ch-ok').addEventListener('click', function () {
+    var d = leerCheque();
+    if (d.real === null && d.incs.length) { toast('Escribe el monto del cheque para guardar los incentivos', 3200); $('ch-real').focus(); return; }
+    var cb = chq && chq.cb;
+    closeM();
+    if (cb) cb(d.real, d.incs);
+  });
+
   $('btn-cobro').addEventListener('click', guardarCobro);
   $('btn-cobro-todo').addEventListener('click', cobrarCompleto);
   $('btn-deshacer').addEventListener('click', deshacerCompleto);
