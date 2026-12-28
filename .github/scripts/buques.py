@@ -16,6 +16,7 @@ BASE = 'https://api.vesselapi.com/v1'
 PUERTO = 'GTPBR'  # Puerto Barrios (Santo Tomás de Castilla es GTSTC)
 DIAS_EN_PUERTO = 6
 DIAS_EN_CAMINO = 7
+CORTE = timedelta(hours=3)
 
 
 def iso(d):
@@ -55,18 +56,30 @@ def clave(v, nombre):
 
 
 def en_puerto(eventos):
-    """Buques cuyo último evento es una llegada."""
-    ultimo = {}
+    """Buques cuyo último evento es una llegada.
+
+    La señal va y viene: una salida seguida de otra llegada en menos de CORTE no cuenta como salida,
+    así "desde" es el inicio real de la estadía y no el último parpadeo.
+    """
+    por_buque = {}
     for e in eventos:
         v = e.get('vessel') or {}
-        n = str(v.get('name') or v.get('vessel_name') or '').strip()
+        n = str(v.get('name') or '').strip().upper()
         t = fecha(e.get('timestamp'))
-        if not n or not t:
-            continue
-        k = clave(v, n)
-        if k not in ultimo or t > ultimo[k][0]:
-            ultimo[k] = (t, n, str(e.get('event')).lower())
-    lista = [(t, k, n) for k, (t, n, ev) in ultimo.items() if ev == 'arrival']
+        if n and t:
+            por_buque.setdefault(clave(v, n), []).append((t, str(e.get('event')).lower(), n))
+    lista = []
+    for k, evs in por_buque.items():
+        desde = salida = None
+        for t, ev, n in sorted(evs):
+            if ev == 'arrival':
+                if desde is None or (salida and t - salida >= CORTE):
+                    desde = t
+                salida = None
+            elif ev == 'departure':
+                salida = t
+        if desde and not salida:
+            lista.append((desde, k, n))
     return [{'k': k, 'n': n, 'desde': iso(t)} for t, k, n in sorted(lista, reverse=True, key=lambda x: x[0])]
 
 
@@ -74,7 +87,7 @@ def en_camino(etas, presentes):
     """Un registro por buque (el reporte más reciente), sin los que ya están en puerto."""
     ultimo = {}
     for v in etas:
-        n = str(v.get('vessel_name') or '').strip()
+        n = str(v.get('vessel_name') or '').strip().upper()
         eta = fecha(v.get('eta'))
         if not n or not eta:
             continue

@@ -1462,7 +1462,7 @@
     var pto = g.d.en_puerto.filter(Boolean);
     var cam = g.d.en_camino.filter(function (b) { return b && Date.parse(b.eta) > Date.now() - 6 * HORA; });
     $('bu-cuerpo').innerHTML = (viejo ? '<p class="bu-viejo">Estos datos están atrasados. Confirma con tu coordinador.</p>' : '') +
-      '<h4>En puerto</h4>' + (pto.map(function (b) { return filaBuque(b, 'Llegó ' + cuando(b.desde)); }).join('') || '<small>Ninguno detectado</small>') +
+      '<h4>En puerto</h4>' + (pto.map(function (b) { return filaBuque(b, 'Llegó ' + cuando(b.desde) + (Date.now() - Date.parse(b.desde) > 72 * HORA ? ' · quizá ya salió' : '')); }).join('') || '<small>Ninguno detectado</small>') +
       '<h4>En camino</h4>' + (cam.map(function (b) { return filaBuque(b, 'Estimado ' + cuando(b.eta)); }).join('') || '<small>Ninguno detectado</small>') +
       '<small class="cl-nota">La hora la reporta el buque y puede cambiar. Toca uno para usarlo en tu turno.</small>';
   }
