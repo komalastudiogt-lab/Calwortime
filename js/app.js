@@ -522,10 +522,11 @@
     document.querySelectorAll('.nav button').forEach(function (b) { b.classList.toggle('active', b.dataset.v === v); });
     $('main').scrollTop = 0;
     $('nav').style.setProperty('--i', Math.max(0, ORDEN.indexOf(v)));
-    if (v === 'inicio') { renderHome(); renderTimer(); }
+    if (v === 'inicio') { renderHome(); renderTimer(); actualizarPuerto(); }
     if (v === 'informes') renderReport();
     if (v === 'perfil') fillProfile();
     if (v === 'registro' && !editId && !$('j-fecha').value) $('j-fecha').value = today();
+    if (v === 'registro') { climaTurno(); actualizarPuerto(); }
   }
   function refresh() {
     renderHome();
@@ -604,6 +605,7 @@
     var d = new Date();
     $('j-fecha').value = today();
     $('j-ini').value = pad(d.getHours()) + ':' + pad(d.getMinutes());
+    climaTurno();
   }
   function startEdit(id) {
     fromTimer = false;
@@ -730,7 +732,7 @@
   });
   $('t-ok').addEventListener('click', function () {
     $(timeTarget).value = pad(wheelVal('w-h')) + ':' + pad(wheelVal('w-m'));
-    closeM();
+    closeM(); climaTurno();
   });
   $('j-fecha').addEventListener('click', openCal);
   $('c-prev').addEventListener('click', function () { cal.m--; if (cal.m < 0) { cal.m = 11; cal.y--; } drawCal(-1); });
@@ -746,7 +748,7 @@
     cal.y = +p[0]; cal.m = +p[1] - 1; cal.sel = today();
     drawCal(0);
   });
-  $('c-ok').addEventListener('click', function () { $('j-fecha').value = cal.sel; closeM(); });
+  $('c-ok').addEventListener('click', function () { $('j-fecha').value = cal.sel; closeM(); climaTurno(); });
   $('b-ok').addEventListener('click', function () { var f = onYes; onYes = null; closeM(); if (f) f(); });
   $('btn-cancelar').addEventListener('click', function () { fromTimer = false; resetForm(); go('inicio'); });
   $('btn-pdf').addEventListener('click', pdf);
@@ -859,7 +861,7 @@
     var horas = (ahora.getTime() - activo.ts) / 36e5;
     fromTimer = true; editId = null;
     $('j-fecha').value = activo.date; $('j-ini').value = activo.start; $('j-fin').value = hhmm(ahora);
-    $('j-pausa').value = 0; setFest('none'); $('j-notas').value = '';
+    $('j-pausa').value = 0; setFest('none'); $('j-notas').value = activo.bq || '';
     $('form-titulo').textContent = 'Terminar turno';
     $('btn-cancelar').hidden = false;
     go('registro');
@@ -1355,6 +1357,137 @@
   $('btn-cobro').addEventListener('click', guardarCobro);
   $('btn-cobro-todo').addEventListener('click', cobrarCompleto);
   $('btn-deshacer').addEventListener('click', deshacerCompleto);
+
+  /* ---------- Clima y buques de Puerto Barrios (con internet; sin señal usa lo último guardado) ---------- */
+  var KCL = 'calwortime_clima', KBU = 'calwortime_llegadas';
+  var URL_CLIMA = 'https://api.open-meteo.com/v1/forecast?latitude=15.735&longitude=-88.605' +
+    '&hourly=temperature_2m,precipitation_probability,precipitation,wind_gusts_10m' +
+    '&timezone=America%2FGuatemala&forecast_days=7';
+  var URL_BUQUES = 'https://raw.githubusercontent.com/komalastudiogt-lab/Calwortime/datos/buques.json';
+  var HORA = 36e5, pidiendo = {}, fallo = {};
+
+  function climaValido(d) {
+    var h = d && d.hourly;
+    return !!h && ['time', 'temperature_2m', 'precipitation_probability', 'precipitation', 'wind_gusts_10m']
+      .every(function (k) { return Array.isArray(h[k]); });
+  }
+  function buquesValido(d) { return !!d && Array.isArray(d.en_puerto) && Array.isArray(d.en_camino) && !isNaN(Date.parse(d.actualizado)); }
+  function leerRed(k, valido) { var g = load(k, null); return g && g.ts && valido(g.d) ? g : null; }
+
+  // Pide los datos solo si lo guardado ya venció; tras un fallo espera 1 minuto
+  function traer(k, url, vence, valido, listo) {
+    var g = leerRed(k, valido);
+    if (pidiendo[k] || (g && Date.now() - g.ts < vence && Date.now() >= g.ts) || Date.now() - (fallo[k] || 0) < 6e4) return;
+    pidiendo[k] = true;
+    var ctl = new AbortController(), to = setTimeout(function () { ctl.abort(); }, 15000);
+    fetch(url, { signal: ctl.signal }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      if (!valido(d)) throw new Error('formato');
+      fallo[k] = 0;
+      save(k, { ts: Date.now(), d: d });
+    }).catch(function () { fallo[k] = Date.now(); }).then(function () {
+      clearTimeout(to); pidiendo[k] = false; listo();
+    });
+  }
+  function hace(ts) {
+    var m = Math.max(0, Math.round((Date.now() - ts) / 6e4));
+    return m < 2 ? 'ahora' : m < 60 ? 'hace ' + m + ' min' : m < 2880 ? 'hace ' + Math.round(m / 60) + ' h' : 'hace ' + Math.round(m / 1440) + ' días';
+  }
+
+  // Resume las horas [i, f) del pronóstico
+  function resumenClima(h, i, f) {
+    function vals(k) { return h[k].slice(i, f).filter(function (v) { return typeof v === 'number'; }); }
+    function mx(k) { var v = vals(k); return v.length ? Math.round(Math.max.apply(null, v)) : null; }
+    var ll = vals('precipitation');
+    return { prob: mx('precipitation_probability'), rafaga: mx('wind_gusts_10m'), temp: mx('temperature_2m'),
+      mm: ll.length ? ll.reduce(function (a, b) { return a + b; }, 0) : null };
+  }
+  function dato(v, u) { return v === null ? '–' : v + u; }
+  function horaGt(ms) { return new Date(ms - 6 * HORA).toISOString().slice(0, 13) + ':00'; }   // Guatemala es UTC-6 todo el año
+
+  function renderClima() {
+    var g = leerRed(KCL, climaValido), i = g ? g.d.hourly.time.indexOf(horaGt(Date.now())) : -1;
+    $('cl-act').textContent = i >= 0 ? hace(g.ts) : '';
+    if (i < 0) {
+      $('cl-cuerpo').innerHTML = '<p class="empty">' + (pidiendo[KCL] ? 'Cargando…' : 'No se pudo cargar el clima. Revisa tu conexión.') + '</p>';
+      return;
+    }
+    var h = g.d.hourly, out = '';
+    for (var n = 0; n < 4 && i + n * 3 < h.time.length; n++) {
+      var a = i + n * 3, r = resumenClima(h, a, a + 3);
+      out += '<div class="cl-h"><b>' + (n ? esc(String(h.time[a]).slice(11, 16)) : 'Ahora') + '</b><span class="cl-t">' + dato(r.temp, '°') + '</span>' +
+        '<span>' + ic('lluvia') + dato(r.prob, '%') + '</span><span>' + ic('viento') + dato(r.rafaga, '') + '</span></div>';
+    }
+    $('cl-cuerpo').innerHTML = '<div class="cl-fila">' + out + '</div><small class="cl-nota">Máximos cada 3 horas: temperatura, probabilidad de lluvia y ráfagas en km/h</small>';
+  }
+
+  // Pronóstico para la fecha y las horas escritas en el formulario
+  function climaTurno() {
+    var el = $('cl-turno'), g = leerRed(KCL, climaValido), f = $('j-fecha').value, a = $('j-ini').value, b = $('j-fin').value;
+    el.hidden = true;
+    if (!g || !f) return;
+    var h = g.d.hourly, i = h.time.indexOf(f + 'T' + (a ? a.slice(0, 2) : '00') + ':00');
+    if (i < 0) return;
+    var fin = i + (a ? 8 : 24), tramo = a ? 'primeras 8 horas' : 'todo el día';
+    if (a && b) {
+      var ma = +a.slice(0, 2) * 60 + +a.slice(3), mb = +b.slice(0, 2) * 60 + +b.slice(3);
+      if (mb <= ma) mb += 1440;
+      fin = i + Math.ceil(mb / 60) - Math.floor(ma / 60);
+      tramo = a + ' a ' + b;
+    }
+    if (fin > h.time.length) return;
+    var r = resumenClima(h, i, fin);
+    el.textContent = 'Clima (' + tramo + '): lluvia ' + dato(r.prob, '%') + (r.mm === null ? '' : ', ' + r.mm.toFixed(1) + ' mm') + ' · ráfagas ' + dato(r.rafaga, ' km/h');
+    el.hidden = false;
+  }
+
+  function cuando(t) {
+    var d = new Date(t);
+    return isNaN(d.getTime()) ? 'sin hora' : d.getDate() + ' ' + MES3[d.getMonth()] + ', ' + hhmm(d);
+  }
+  function filaBuque(b, txt) {
+    var n = String(b.n || '').trim();
+    return n ? '<button type="button" class="bu" data-buque="' + esc(n) + '">' + ic('barco') + '<span><b>' + esc(n) + '</b><small>' + txt + '</small></span>' + ic('plus') + '</button>' : '';
+  }
+  function renderBuques() {
+    var g = leerRed(KBU, buquesValido);
+    $('bu-act').textContent = g ? hace(Date.parse(g.d.actualizado)) : '';
+    if (!g) {
+      $('bu-cuerpo').innerHTML = '<p class="empty">' + (pidiendo[KBU] ? 'Cargando…' : 'Todavía no hay datos de buques') + '</p>';
+      return;
+    }
+    var viejo = Date.now() - Date.parse(g.d.actualizado) > 30 * HORA;
+    var pto = g.d.en_puerto.filter(Boolean);
+    var cam = g.d.en_camino.filter(function (b) { return b && Date.parse(b.eta) > Date.now() - 6 * HORA; });
+    $('bu-cuerpo').innerHTML = (viejo ? '<p class="bu-viejo">Estos datos están atrasados. Confirma con tu coordinador.</p>' : '') +
+      '<h4>En puerto</h4>' + (pto.map(function (b) { return filaBuque(b, 'Llegó ' + cuando(b.desde)); }).join('') || '<small>Ninguno detectado</small>') +
+      '<h4>En camino</h4>' + (cam.map(function (b) { return filaBuque(b, 'Estimado ' + cuando(b.eta)); }).join('') || '<small>Ninguno detectado</small>') +
+      '<small class="cl-nota">La hora la reporta el buque y puede cambiar. Toca uno para usarlo en tu turno.</small>';
+  }
+  $('bu-cuerpo').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-buque]');
+    if (!b) return;
+    var n = b.getAttribute('data-buque');
+    vibrar('suave');
+    if (activo) {
+      activo.bq = n; save(KA, activo);
+      toast(n + ' asignado al turno en curso');
+      return;
+    }
+    fromTimer = false; resetForm();
+    $('j-notas').value = n;
+    go('registro');
+  });
+
+  function actualizarPuerto() {
+    traer(KCL, URL_CLIMA, HORA, climaValido, function () { renderClima(); climaTurno(); });
+    traer(KBU, URL_BUQUES, HORA / 2, buquesValido, renderBuques);
+    renderClima(); renderBuques();
+  }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) actualizarPuerto(); });
+  window.addEventListener('online', function () { fallo = {}; actualizarPuerto(); });
 
   /* ---------- Inicio de la app ---------- */
   buildWheel('w-h', 24);

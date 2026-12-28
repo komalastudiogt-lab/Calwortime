@@ -367,3 +367,18 @@ main{overflow-x:hidden}
 .cb-chip.pos{color:var(--lime)}
 .cb-chip.neg{color:var(--red)}
 .btn.sm{padding:9px 12px;font-size:.85rem;margin-top:8px}
+
+/* ===== Clima y buques ===== */
+.cl-fila{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cl-h{display:flex;flex-direction:column;align-items:center;gap:5px;padding:10px 4px;background:var(--item);border:1px solid var(--bd);border-radius:14px;font-size:.8rem}
+.cl-h span{display:flex;align-items:center;gap:4px}
+.cl-h .cl-t{font-size:1.2rem;font-weight:700;color:var(--lime)}
+.cl-h .ic{width:16px;height:16px;color:var(--cobalt)}
+.cl-nota{display:block;margin:10px 0 4px}
+.cl-turno{margin-top:14px;padding:10px 12px;background:var(--item);border:1px solid var(--bd);border-radius:12px;font-size:.82rem}
+#buques h4{margin:12px 0 4px;font-size:.85rem}
+.bu{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:11px 13px;background:var(--item);border:1px solid var(--bd);border-radius:14px;text-align:left;cursor:pointer}
+.bu span{flex:1;min-width:0}
+.bu b{display:block;overflow-wrap:anywhere}
+.bu .ic{color:var(--cobalt)}
+.bu-viejo{padding:9px 12px;border:1px solid var(--red);border-radius:12px;font-size:.82rem}

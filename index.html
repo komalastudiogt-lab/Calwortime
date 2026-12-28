@@ -67,6 +67,9 @@ try { var t = JSON.parse(localStorage.getItem('calwortime_tema')); if (t === 'cl
 <symbol id="i-sol" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
 <symbol id="i-atardecer" viewBox="0 0 24 24"><path d="M17 18a5 5 0 0 0-10 0"/><path d="M12 9V4M4.2 11.2l1.4 1.4M2 18h2M20 18h2M19.8 11.2l-1.4 1.4M22 22H2M8 6l4-4 4 4"/></symbol>
 <symbol id="i-luna" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></symbol>
+<symbol id="i-lluvia" viewBox="0 0 24 24"><path d="M7 15a4 4 0 0 1 0-8 5.5 5.5 0 0 1 10.6 1.5A3.3 3.3 0 0 1 17 15"/><path d="M9 14l-1.5 4M13 14l-1.5 4M17 18l-.8 2"/></symbol>
+<symbol id="i-viento" viewBox="0 0 24 24"><path d="M3 9h11a3 3 0 1 0-3-3M3 14h15a3 3 0 1 1-3 3M3 19h6"/></symbol>
+<symbol id="i-barco" viewBox="0 0 24 24"><path d="M3 14h18l-2.5 6h-13zM6 14V9h12v5M10 9V4h4v5"/></symbol>
 <symbol id="i-img" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
 </defs></svg>
 
@@ -98,6 +101,15 @@ try { var t = JSON.parse(localStorage.getItem('calwortime_tema')); if (t === 'cl
       </div>
       <button type="button" class="btn" id="btn-timer"><svg class="ic"><use id="btn-timer-i" href="#i-play"/></svg><span id="btn-timer-t">Iniciar turno</span></button>
     </div>
+    <div class="sheet" id="clima">
+      <div class="bar"><h3>Clima en Puerto Barrios</h3><small id="cl-act"></small></div>
+      <div id="cl-cuerpo"></div>
+      <small>Datos: Open-Meteo.com</small>
+    </div>
+    <div class="sheet" id="buques">
+      <div class="bar"><h3>Buques</h3><small id="bu-act"></small></div>
+      <div id="bu-cuerpo"></div>
+    </div>
     <div class="sheet">
       <h3>Historial de jornadas</h3>
       <small class="muted">Desliza un turno a la izquierda para editar o eliminar</small>
@@ -113,6 +125,7 @@ try { var t = JSON.parse(localStorage.getItem('calwortime_tema')); if (t === 'cl
         <label>Fecha de entrada<div class="fi"><input type="text" id="j-fecha" placeholder="AAAA-MM-DD" readonly required><svg class="ic"><use href="#i-cal"/></svg></div></label>
         <label>Hora de entrada<div class="fi"><input type="text" id="j-ini" placeholder="00:00" readonly required><svg class="ic"><use href="#i-clock"/></svg></div></label>
         <label>Hora de salida<div class="fi"><input type="text" id="j-fin" placeholder="00:00" readonly required><svg class="ic"><use href="#i-clock"/></svg></div></label>
+        <p class="cl-turno" id="cl-turno" hidden></p>
         <label>Pausa no remunerada (minutos)<input type="number" id="j-pausa" value="0" min="0" inputmode="numeric"></label>
         <label>Recargo festivo<div class="fi"><input type="text" id="j-fest-t" value="Día normal (sin recargo)" readonly><svg class="ic"><use href="#i-chev"/></svg></div></label>
         <input type="hidden" id="j-fest" value="none">

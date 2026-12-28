@@ -1,0 +1,46 @@
+name: Actualizar buques
+
+# 2 consultas x 2 veces al día = hasta 124 al mes (el plan gratis de VesselAPI da 150).
+# Cada ejecución manual gasta otras 2.
+on:
+  schedule:
+    - cron: '17 11,23 * * *'   # 5:17 a. m. y 5:17 p. m. en Guatemala
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: buques
+
+jobs:
+  buques:
+    runs-on: ubuntu-latest
+    env:
+      VESSELAPI_KEY: ${{ secrets.VESSELAPI_KEY }}
+    steps:
+      - name: Revisar que exista la clave
+        id: clave
+        run: |
+          if [ -n "$VESSELAPI_KEY" ]; then echo "ok=si" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Falta el secreto VESSELAPI_KEY; no se consultaron buques"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.clave.outputs.ok == 'si'
+
+      - name: Consultar buques
+        if: steps.clave.outputs.ok == 'si'
+        run: |
+          mkdir -p "$RUNNER_TEMP/datos"
+          python3 .github/scripts/buques.py "$RUNNER_TEMP/datos/buques.json"
+
+      # La rama "datos" solo guarda el último archivo, sin historial, y no dispara la compilación del APK
+      - name: Publicar en la rama datos
+        if: steps.clave.outputs.ok == 'si'
+        run: |
+          git checkout --orphan datos
+          git rm -rfq --cached .
+          git clean -fdxq
+          cp "$RUNNER_TEMP/datos/buques.json" .
+          git add buques.json
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Actualizar buques"
+          git push -f origin datos
