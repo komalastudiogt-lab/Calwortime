@@ -1,0 +1,24 @@
+{
+ "v": 1,
+ "actualizado": "2027-01-02T17:26:53Z",
+ "en_puerto": [
+  {
+   "n": "BUZLUDJA",
+   "desde": "2027-01-02T16:33:00Z"
+  },
+  {
+   "n": "MSC ACAPULCO IV",
+   "desde": "2027-01-02T13:24:00Z"
+  },
+  {
+   "n": "AMAZONAS I",
+   "desde": "2026-12-30T01:08:00Z"
+  }
+ ],
+ "en_camino": [
+  {
+   "n": "CHIQUITA VOYAGER",
+   "eta": "2027-01-05T19:00:00Z"
+  }
+ ]
+}
